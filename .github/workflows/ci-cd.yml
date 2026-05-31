@@ -1,0 +1,165 @@
+name: Warehouse Stock ML CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "Action to run"
+        required: true
+        default: "deploy"
+        type: choice
+        options:
+          - deploy
+          - decommission
+
+env:
+  IMAGE_NAME: ghcr.io/${{ github.repository }}/warehouse-stock-api
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run training pipeline
+        run: python scripts/run_training.py
+
+      - name: Run MDD latency analysis
+        run: python scripts/run_mdd_analysis.py
+
+      - name: Compile Python modules
+        run: python -m compileall src scripts dags
+
+      - name: Check serving prediction
+        env:
+          PYTHONPATH: src
+        run: |
+          python - <<'PY'
+          from warehouse_ml.serving import PredictionInput, predict_demand
+
+          result = predict_demand(
+              PredictionInput(
+                  date="2026-06-01",
+                  store_id=1,
+                  product_id=1,
+                  promo=0,
+                  inventory_on_hand=25,
+              )
+          )
+          assert result["predicted_demand_units"] > 0
+          assert result["recommended_stock"] >= result["predicted_demand_units"]
+          PY
+
+      - name: Check retraining trigger
+        env:
+          PYTHONPATH: src
+          WAREHOUSE_RECEIPTS_SINCE_TRAINING: "10000001"
+          WAREHOUSE_S3_DATA_READY: "true"
+        run: |
+          python - <<'PY'
+          from warehouse_ml.retraining import collect_retraining_signals
+
+          signals = collect_retraining_signals()
+          assert signals.should_retrain is True
+          assert "more_than_10m_receipts_uploaded_to_s3" in signals.reasons
+          PY
+
+      - name: Validate Docker Compose
+        run: docker compose config
+
+      - name: Build API image
+        run: docker build -f Dockerfile.api -t warehouse-stock-api:test .
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.api
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+            ${{ env.IMAGE_NAME }}:latest
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Check deploy secrets
+        id: deploy_secrets
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+        run: |
+          if [ -z "$DEPLOY_HOST" ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy on VM
+        if: steps.deploy_secrets.outputs.skip == 'false'
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script: |
+            set -e
+            cd /opt/warehouse-stock-ml-system
+            git fetch --all
+            git checkout main
+            git pull --ff-only
+            docker compose up -d --build api
+            curl --fail http://127.0.0.1:8000/health
+
+      - name: Skip deploy
+        if: steps.deploy_secrets.outputs.skip == 'true'
+        run: echo "DEPLOY_HOST is not configured, skipping VM deploy."
+
+  decommission:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'decommission'
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Explain decommission
+        run: |
+          echo "Run terraform destroy with your configured terraform.tfvars/backend:"
+          echo "cd infra/terraform && terraform init && terraform destroy -auto-approve"

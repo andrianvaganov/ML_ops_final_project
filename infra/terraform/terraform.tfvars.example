@@ -1,0 +1,9 @@
+cloud_id       = "replace-with-cloud-id"
+folder_id      = "replace-with-folder-id"
+vm_image_id    = "replace-with-ubuntu-image-id"
+ssh_public_key = "ssh-ed25519 AAAA... user@example"
+repository_url = "https://github.com/your-user/warehouse-stock-ml-system.git"
+repository_ref = "main"
+
+allowed_ssh_cidrs = ["0.0.0.0/0"]
+allowed_api_cidrs = ["0.0.0.0/0"]

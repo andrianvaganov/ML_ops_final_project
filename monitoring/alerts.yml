@@ -1,0 +1,42 @@
+groups:
+  - name: warehouse-stock-api
+    rules:
+      - alert: WarehouseModelQualityDegraded
+        expr: warehouse_model_mape > 0.20
+        for: 15m
+        labels:
+          severity: critical
+          layer: model
+        annotations:
+          summary: "Model MAPE is above the publish threshold"
+          description: "Validation MAPE is above 20%, retraining or rollback is required."
+
+      - alert: WarehouseModelNotPublishable
+        expr: warehouse_model_publishable < 1
+        for: 15m
+        labels:
+          severity: warning
+          layer: model
+        annotations:
+          summary: "Latest trained model did not pass quality gate"
+          description: "The candidate model is not eligible for production deployment."
+
+      - alert: WarehouseStockoutRiskHigh
+        expr: warehouse_recommended_stockout_rate > 0.10
+        for: 30m
+        labels:
+          severity: critical
+          layer: business
+        annotations:
+          summary: "Recommended stockout proxy is too high"
+          description: "The ML recommendation does not keep stockout risk under the 10% SLO."
+
+      - alert: WarehouseServiceLevelLow
+        expr: warehouse_service_level < 0.95
+        for: 30m
+        labels:
+          severity: critical
+          layer: business
+        annotations:
+          summary: "Service level proxy is below SLO"
+          description: "The recommendation covers less than 95% of expected demand."

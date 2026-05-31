@@ -1,0 +1,18 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY src ./src
+COPY scripts ./scripts
+COPY artifacts/README.md ./artifacts/README.md
+
+ENV PYTHONPATH=/app/src
+
+RUN python scripts/run_training.py
+
+EXPOSE 8000
+
+CMD ["uvicorn", "warehouse_ml.api:app", "--host", "0.0.0.0", "--port", "8000"]

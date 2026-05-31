@@ -1,0 +1,6 @@
+# Install this file inside an Airflow environment.
+# For a production installation, use the official Airflow constraints file
+# matching your Python and Airflow versions.
+apache-airflow>=2.8
+numpy>=2.0
+pandas>=2.0
