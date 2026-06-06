@@ -1,10 +1,14 @@
 # Model registry
 
-Каталог имитирует registry моделей.
+File-based registry моделей.
 
-Airflow DAG сохраняет сюда кандидата на публикацию:
+Структура runtime-файлов:
 
-- `candidate_model.json`
-- `candidate_metrics.json`
+- `models/<version>/model.joblib`
+- `models/<version>/metadata.json`
+- `models/<version>/metrics.json`
+- `index.json`
+- `production.json`
 
-JSON-файлы являются runtime-артефактами и не добавляются в git.
+`production.json` хранит указатель на версию, которую читает API.
+Runtime-артефакты не добавляются в git.

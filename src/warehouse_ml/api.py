@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import PlainTextResponse
+from prometheus_client import Gauge
+from prometheus_fastapi_instrumentator import Instrumentator
 from pydantic import BaseModel, Field
 
 from warehouse_ml.serving import (
@@ -17,11 +19,47 @@ from warehouse_ml.serving import (
 )
 
 
+def _metric_value(name: str, default: float = 0.0) -> float:
+    metrics = load_training_metrics()
+    return float(metrics.get(name, default))
+
+
+MODEL_MAPE = Gauge(
+    "warehouse_model_mape",
+    "Mean absolute percentage error on validation data.",
+)
+MODEL_PUBLISHABLE = Gauge(
+    "warehouse_model_publishable",
+    "Whether model passed the publish threshold.",
+)
+RECOMMENDED_STOCKOUT_RATE = Gauge(
+    "warehouse_recommended_stockout_rate",
+    "Stockout proxy after ML recommendation.",
+)
+SERVICE_LEVEL = Gauge(
+    "warehouse_service_level",
+    "Service level proxy on validation data.",
+)
+
+MODEL_MAPE.set_function(lambda: _metric_value("mape"))
+MODEL_PUBLISHABLE.set_function(lambda: _metric_value("model_is_publishable"))
+RECOMMENDED_STOCKOUT_RATE.set_function(lambda: _metric_value("recommended_stockout_rate"))
+SERVICE_LEVEL.set_function(lambda: _metric_value("service_level"))
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    ensure_model_artifact(DEFAULT_MODEL_PATH)
+    yield
+
+
 app = FastAPI(
     title="Warehouse Stock ML API",
     version="0.1.0",
     description="Demand forecast and recommended stock service for a retail warehouse ML system.",
+    lifespan=lifespan,
 )
+Instrumentator().instrument(app).expose(app)
 
 
 class PredictionRequest(BaseModel):
@@ -31,11 +69,6 @@ class PredictionRequest(BaseModel):
     promo: int = Field(0, ge=0, le=1)
     price: float | None = Field(None, gt=0)
     inventory_on_hand: int = Field(0, ge=0)
-
-
-@app.on_event("startup")
-def startup() -> None:
-    ensure_model_artifact(DEFAULT_MODEL_PATH)
 
 
 @app.get("/health")
@@ -59,6 +92,7 @@ def predict(request: PredictionRequest) -> dict[str, Any]:
         "product_id": result["product_id"],
         "predicted_demand_units": result["predicted_demand_units"],
         "model_type": result["model_type"],
+        "model_version": result["model_version"],
     }
 
 
@@ -68,23 +102,3 @@ def recommend_stock(request: PredictionRequest) -> dict[str, Any]:
         return predict_demand(PredictionInput(**request.model_dump()))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-
-@app.get("/metrics", response_class=PlainTextResponse)
-def metrics() -> str:
-    training_metrics = load_training_metrics()
-    lines = [
-        "# HELP warehouse_model_mape Mean absolute percentage error on validation data.",
-        "# TYPE warehouse_model_mape gauge",
-        f"warehouse_model_mape {training_metrics.get('mape', 0)}",
-        "# HELP warehouse_model_publishable Whether model passed the publish threshold.",
-        "# TYPE warehouse_model_publishable gauge",
-        f"warehouse_model_publishable {int(bool(training_metrics.get('model_is_publishable', False)))}",
-        "# HELP warehouse_recommended_stockout_rate Stockout proxy after ML recommendation.",
-        "# TYPE warehouse_recommended_stockout_rate gauge",
-        f"warehouse_recommended_stockout_rate {training_metrics.get('recommended_stockout_rate', 0)}",
-        "# HELP warehouse_service_level Service level proxy on validation data.",
-        "# TYPE warehouse_service_level gauge",
-        f"warehouse_service_level {training_metrics.get('service_level', 0)}",
-    ]
-    return "\n".join(lines) + "\n"

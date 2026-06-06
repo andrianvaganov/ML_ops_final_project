@@ -62,7 +62,7 @@ terraform destroy -auto-approve
 Workflow `.github/workflows/ci-cd.yml` выполняет:
 
 1. Установку Python-зависимостей.
-2. Запуск обучающего пайплайна
+2. Запуск training job
 3. Запуск MDD-анализа.
 4. Проверку serving-логики
 5. Проверку retraining-сигналов.

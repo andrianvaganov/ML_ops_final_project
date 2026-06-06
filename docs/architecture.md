@@ -18,12 +18,13 @@
 | Data source | Продажи, остатки, товары, магазины, промо-календарь |
 | Data validation | Проверка схемы, пропусков, отрицательных продаж |
 | Feature pipeline | Календарные признаки, промо, цена, остатки, признаки магазина и товара |
-| Model training | Обучение модели прогноза спроса |
+| Model pipeline | `sklearn.pipeline.Pipeline`: preprocessing + estimator |
+| Training job | Обучение модели, оценка качества, сохранение артефактов |
 | Model evaluation | MAE, RMSE, MAPE и бизнес-прокси |
-| Model registry | Версии моделей, метрики, production-статус |
+| Model registry | Версии моделей, метрики, production-указатель |
 | Orchestrator | Airflow DAG |
 | Serving API | `/health`, `/predict`, `/recommend-stock`, `/metrics` |
-| Monitoring | Технические, модельные и бизнес-метрики |
+| Monitoring | `prometheus-fastapi-instrumentator`, модельные gauges, alerting |
 | CI/CD | Проверки, сборка контейнеров, деплой |
 | IaC | Docker Compose и Terraform/cloud-init |
 
@@ -56,9 +57,10 @@ flowchart LR
 5. На валидационном периоде считаются ML-метрики.
 6. Если качество хуже порога, модель не публикуется.
 7. Если качество лучше текущей production-модели, новая версия регистрируется
-8. API переключается на новую production-модель.
-9. Мониторинг отслеживает latency, ошибки, drift и бизнес-метрики.
-10. При деградации запускается новое обучение
+8. `production.json` переключается на новую версию модели.
+9. API читает production-версию из registry
+10. Мониторинг отслеживает latency, ошибки, drift и бизнес-метрики.
+11. При деградации запускается новое обучение
 
 ## Условия переобучения
 
@@ -83,8 +85,10 @@ flowchart LR
 
 - ML-манифест;
 - архитектура уровня 2
-- обучающий пайплайн от данных до сохранения модели и метрик;
+- sklearn Pipeline для preprocessing + estimator;
+- training job от данных до сохранения модели и метрик
 - Airflow DAG continuous training;
+- file-based model registry с `production.json`;
 - API-сервис инференса с `/health`, `/predict`, `/recommend-stock` и `/metrics`
 - Docker Compose для API и мониторинга;
 - Terraform/cloud-init для VM;

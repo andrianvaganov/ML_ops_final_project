@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -48,14 +47,15 @@ def warehouse_stock_continuous_training() -> None:
 
     @task
     def run_training() -> dict[str, Any]:
-        from warehouse_ml.pipeline import PipelineConfig, run_training_pipeline
+        from warehouse_ml.training import TrainingConfig, run_training_job
 
-        result = run_training_pipeline(
-            pipeline_config=PipelineConfig(artifacts_dir=PROJECT_ROOT / "artifacts")
+        result = run_training_job(
+            training_config=TrainingConfig(artifacts_dir=PROJECT_ROOT / "artifacts")
         )
         return {
             "status": "trained",
             "model_path": result["model_path"],
+            "metadata_path": result["metadata_path"],
             "metrics_path": result["metrics_path"],
             "predictions_path": result["predictions_path"],
             "metrics": result["metrics"],
@@ -72,34 +72,40 @@ def warehouse_stock_continuous_training() -> None:
 
     @task
     def register_candidate(evaluation_result: dict[str, Any]) -> dict[str, Any]:
-        registry_dir = PROJECT_ROOT / "registry"
-        registry_dir.mkdir(parents=True, exist_ok=True)
+        from warehouse_ml.registry import register_model_version
 
-        candidate_model = registry_dir / "candidate_model.json"
-        candidate_metrics = registry_dir / "candidate_metrics.json"
-
-        shutil.copyfile(evaluation_result["model_path"], candidate_model)
-        candidate_metrics.write_text(
-            json.dumps(evaluation_result["metrics"], indent=2, ensure_ascii=False),
-            encoding="utf-8",
+        registered = register_model_version(
+            model_path=Path(evaluation_result["model_path"]),
+            metadata_path=Path(evaluation_result["metadata_path"]),
+            metrics_path=Path(evaluation_result["metrics_path"]),
+            registry_dir=PROJECT_ROOT / "registry",
         )
 
         return {
             **evaluation_result,
-            "candidate_model_path": str(candidate_model),
-            "candidate_metrics_path": str(candidate_metrics),
+            "registered_version": registered.version,
+            "registered_model_path": str(registered.model_path),
+            "registered_metadata_path": str(registered.metadata_path),
+            "registered_metrics_path": str(registered.metrics_path),
         }
 
     @task
     def deploy_candidate(registry_result: dict[str, Any]) -> dict[str, Any]:
-        production_model = PROJECT_ROOT / "artifacts" / "production_model.json"
-        shutil.copyfile(registry_result["candidate_model_path"], production_model)
+        from warehouse_ml.registry import promote_model_to_production
+
+        production = promote_model_to_production(
+            registry_result["registered_version"],
+            registry_dir=PROJECT_ROOT / "registry",
+        )
 
         deployment_marker = PROJECT_ROOT / "artifacts" / "deployment.json"
         deployment = {
             "status": "deployed",
             "deployed_at": datetime.utcnow().isoformat() + "Z",
-            "production_model_path": str(production_model),
+            "production_model_path": production["model_path"],
+            "production_metadata_path": production["metadata_path"],
+            "production_metrics_path": production["metrics_path"],
+            "production_version": production["version"],
             "metrics": registry_result["metrics"],
         }
         deployment_marker.write_text(

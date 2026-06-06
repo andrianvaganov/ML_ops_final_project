@@ -6,6 +6,12 @@ __pycache__/
 .DS_Store
 artifacts/*.csv
 artifacts/*.json
+artifacts/*.joblib
 !artifacts/README.md
 registry/*.json
+registry/*.joblib
+registry/models/
 !registry/README.md
+
+reports/*.svg
+reports/*.png

@@ -8,7 +8,7 @@
 - улучшенная система: `N(2.0, 0.4)`, `n = 500000`
 - seed: `42`.
 
-График: `reports/latency_distribution.svg`.
+График: `reports/latency_distribution.svg`, построен через matplotlib.
 
 ## Метрики
 

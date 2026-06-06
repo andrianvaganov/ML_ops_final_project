@@ -8,9 +8,11 @@
 
 - ML-манифест, уровень зрелости 2
 - архитектура ML-системы
-- пайплайн обучения модели.
+- sklearn Pipeline для модели.
+- training job для обучения и сохранения артефактов
 - Airflow DAG для переобучения
 - API для инференса и проверки состояния.
+- file-based model registry
 - IaC, CI/CD и мониторинг
 - MDD-анализ latency, ADR
 
@@ -36,10 +38,10 @@ src/warehouse_ml/
   api.py
   data.py
   features.py
-  model.py
   pipeline.py
   retraining.py
   serving.py
+  training.py
 scripts/
   run_mdd_analysis.py
   run_training.py
@@ -47,6 +49,8 @@ artifacts/
   README.md
 registry/
   README.md
+  production.json
+  models/<version>/
 reports/
   latency_distribution.svg
   mdd_latency_summary.json
@@ -62,16 +66,24 @@ python3 scripts/run_mdd_analysis.py
 
 Файлы модели:
 
-- `model.json` - параметры модели;
+- `model.joblib` - sklearn Pipeline;
+- `model.json` - metadata модели
 - `metrics.json` - MAE, RMSE, MAPE и бизнес-прокси
 - `validation_predictions.csv` - прогнозы на валидационной выборке.
+
+Registry:
+
+- `registry/models/<version>/model.joblib` - сохраненная версия модели
+- `registry/models/<version>/metadata.json` - metadata версии;
+- `registry/models/<version>/metrics.json` - метрики версии
+- `registry/production.json` - production-указатель для API.
 
 Файлы MDD:
 
 - `docs/mdd_latency_analysis.md` - анализ latency;
 - `docs/adr/0001-adopt-improved-serving-path-for-latency.md` - ADR
 - `reports/mdd_latency_summary.json` - статистика теста
-- `reports/latency_distribution.svg` - график распределений latency.
+- `reports/latency_distribution.svg` - график распределений latency, построен через matplotlib.
 
 ## API
 
@@ -84,7 +96,7 @@ Endpoint'ы:
 - `GET /health` - состояние сервиса и артефактов модели;
 - `POST /predict` - прогноз дневного спроса
 - `POST /recommend-stock` - прогноз спроса, рекомендуемый запас и объем дозакупки;
-- `GET /metrics` - метрики в формате Prometheus.
+- `GET /metrics` - HTTP-метрики FastAPI и модельные gauges в формате Prometheus.
 
 Пример запроса:
 
@@ -135,6 +147,6 @@ DAG: `dags/warehouse_stock_retraining_dag.py`.
 
 Выбрана гибридная архитектура:
 
-- обучение и пересчет рекомендаций выполняются batch-пайплайном;
+- обучение и пересчет рекомендаций выполняются batch job;
 - сервис инференса отдает прогноз и рекомендацию через API
 - переобучение запускается оркестратором при появлении новых данных, деградации качества или истечении срока действия модели.

@@ -1,8 +1,36 @@
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 
 
 TARGET_COLUMN = "demand_units"
+
+NUMERIC_FEATURES = [
+    "store_id",
+    "product_id",
+    "promo",
+    "price",
+    "inventory_on_hand",
+    "base_price",
+    "shelf_life_days",
+    "product_popularity",
+    "traffic_index",
+    "assortment_size",
+    "day_of_week",
+    "month",
+    "day_of_year_sin",
+    "day_of_year_cos",
+    "is_weekend",
+    "log_price",
+    "log_base_price",
+    "log_inventory_on_hand",
+    "log_product_popularity",
+    "log_traffic_index",
+    "log_assortment_size",
+]
+CATEGORICAL_FEATURES = ["category", "region", "store_type"]
+FEATURE_COLUMNS = NUMERIC_FEATURES + CATEGORICAL_FEATURES
 
 
 def build_feature_matrix(records: pd.DataFrame) -> pd.DataFrame:
@@ -21,34 +49,7 @@ def build_feature_matrix(records: pd.DataFrame) -> pd.DataFrame:
     data["log_traffic_index"] = np.log1p(data["traffic_index"])
     data["log_assortment_size"] = np.log1p(data["assortment_size"])
 
-    numeric_columns = [
-        "store_id",
-        "product_id",
-        "promo",
-        "price",
-        "inventory_on_hand",
-        "base_price",
-        "shelf_life_days",
-        "product_popularity",
-        "traffic_index",
-        "assortment_size",
-        "day_of_week",
-        "month",
-        "day_of_year_sin",
-        "day_of_year_cos",
-        "is_weekend",
-        "log_price",
-        "log_base_price",
-        "log_inventory_on_hand",
-        "log_product_popularity",
-        "log_traffic_index",
-        "log_assortment_size",
-    ]
-    categorical_columns = ["category", "region", "store_type"]
-
-    features = data[numeric_columns + categorical_columns]
-    features = pd.get_dummies(features, columns=categorical_columns, drop_first=False, dtype=float)
-    return features.astype(float)
+    return data[FEATURE_COLUMNS].copy()
 
 
 def build_features(orders: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:

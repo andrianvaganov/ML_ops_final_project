@@ -20,7 +20,7 @@ Accepted
 - загрузка модели вне request path;
 - FastAPI как тонкий слой инференса
 - `/health` для health-check;
-- `/metrics` для мониторинга
+- `/metrics` через `prometheus-fastapi-instrumentator`
 - обучение остается в Airflow, а не в API.
 
 ## Decision

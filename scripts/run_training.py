@@ -9,12 +9,12 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from warehouse_ml.pipeline import PipelineConfig, run_training_pipeline  # noqa: E402
+from warehouse_ml.training import TrainingConfig, run_training_job  # noqa: E402
 
 
 def main() -> None:
-    result = run_training_pipeline(
-        pipeline_config=PipelineConfig(artifacts_dir=PROJECT_ROOT / "artifacts")
+    result = run_training_job(
+        training_config=TrainingConfig(artifacts_dir=PROJECT_ROOT / "artifacts")
     )
     print(json.dumps(result["metrics"], indent=2, ensure_ascii=False))
     print(f"Model saved to: {result['model_path']}")

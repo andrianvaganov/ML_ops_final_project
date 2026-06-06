@@ -6,7 +6,11 @@ from pathlib import Path
 from statistics import NormalDist
 from typing import Any
 
+import matplotlib
 import numpy as np
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -76,76 +80,38 @@ def welch_test(existing: np.ndarray, improved: np.ndarray, alpha: float = 0.05) 
     }
 
 
-def points_to_polyline(
-    centers: np.ndarray,
-    density: np.ndarray,
-    *,
-    x_min: float,
-    x_max: float,
-    y_max: float,
-    width: int,
-    height: int,
-    padding: int,
-) -> str:
-    points = []
-    for x, y in zip(centers, density, strict=True):
-        svg_x = padding + (x - x_min) / (x_max - x_min) * (width - 2 * padding)
-        svg_y = height - padding - (y / y_max) * (height - 2 * padding)
-        points.append(f"{svg_x:.2f},{svg_y:.2f}")
-    return " ".join(points)
+def write_latency_plot(existing: np.ndarray, improved: np.ndarray, path: Path) -> None:
+    fig, ax = plt.subplots(figsize=(10, 6))
+    bins = np.linspace(0.5, 5.0, 90)
 
-
-def write_svg(existing: np.ndarray, improved: np.ndarray, path: Path) -> None:
-    width = 960
-    height = 540
-    padding = 64
-    bins = np.linspace(0.5, 5.0, 100)
-
-    existing_density, edges = np.histogram(existing, bins=bins, density=True)
-    improved_density, _ = np.histogram(improved, bins=bins, density=True)
-    centers = (edges[:-1] + edges[1:]) / 2
-    y_max = float(max(existing_density.max(), improved_density.max()) * 1.12)
-
-    existing_points = points_to_polyline(
-        centers,
-        existing_density,
-        x_min=float(bins.min()),
-        x_max=float(bins.max()),
-        y_max=y_max,
-        width=width,
-        height=height,
-        padding=padding,
+    ax.hist(
+        existing,
+        bins=bins,
+        density=True,
+        histtype="stepfilled",
+        alpha=0.35,
+        color="#d94841",
+        label="Существующая система",
     )
-    improved_points = points_to_polyline(
-        centers,
-        improved_density,
-        x_min=float(bins.min()),
-        x_max=float(bins.max()),
-        y_max=y_max,
-        width=width,
-        height=height,
-        padding=padding,
+    ax.hist(
+        improved,
+        bins=bins,
+        density=True,
+        histtype="stepfilled",
+        alpha=0.35,
+        color="#2ca25f",
+        label="Улучшенная система",
     )
 
-    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
-  <rect width="100%" height="100%" fill="#ffffff"/>
-  <text x="{padding}" y="38" font-family="Arial" font-size="24" font-weight="700">Latency distribution comparison</text>
-  <line x1="{padding}" y1="{height - padding}" x2="{width - padding}" y2="{height - padding}" stroke="#333" stroke-width="1.5"/>
-  <line x1="{padding}" y1="{padding}" x2="{padding}" y2="{height - padding}" stroke="#333" stroke-width="1.5"/>
-  <text x="{width / 2 - 76:.0f}" y="{height - 20}" font-family="Arial" font-size="16">Response time, seconds</text>
-  <text x="18" y="{height / 2 + 64:.0f}" transform="rotate(-90 18,{height / 2 + 64:.0f})" font-family="Arial" font-size="16">Density</text>
-  <polyline points="{existing_points}" fill="none" stroke="#d94841" stroke-width="3"/>
-  <polyline points="{improved_points}" fill="none" stroke="#2ca25f" stroke-width="3"/>
-  <rect x="{width - 290}" y="78" width="220" height="72" fill="#fff" stroke="#ddd"/>
-  <line x1="{width - 270}" y1="104" x2="{width - 220}" y2="104" stroke="#d94841" stroke-width="4"/>
-  <text x="{width - 208}" y="109" font-family="Arial" font-size="15">Existing system</text>
-  <line x1="{width - 270}" y1="132" x2="{width - 220}" y2="132" stroke="#2ca25f" stroke-width="4"/>
-  <text x="{width - 208}" y="137" font-family="Arial" font-size="15">Improved system</text>
-  <text x="{padding}" y="{height - padding + 28}" font-family="Arial" font-size="13">0.5</text>
-  <text x="{width - padding - 20}" y="{height - padding + 28}" font-family="Arial" font-size="13">5.0</text>
-</svg>
-"""
-    path.write_text(svg, encoding="utf-8")
+    ax.set_title("Сравнение времени отклика системы")
+    ax.set_xlabel("Время отклика, секунды")
+    ax.set_ylabel("Плотность")
+    ax.grid(True, linestyle="--", alpha=0.35)
+    ax.legend()
+
+    fig.tight_layout()
+    fig.savefig(path)
+    plt.close(fig)
 
 
 def write_markdown(summary: dict[str, Any], path: Path) -> None:
@@ -163,7 +129,7 @@ def write_markdown(summary: dict[str, Any], path: Path) -> None:
 - улучшенная система: `N(2.0, 0.4)`, `n = {improved["n"]}`
 - seed: `42`.
 
-График: `reports/latency_distribution.svg`.
+График: `reports/latency_distribution.svg`, построен через matplotlib.
 
 ## Метрики
 
@@ -216,7 +182,7 @@ def main() -> None:
     markdown_path = DOCS_DIR / "mdd_latency_analysis.md"
 
     summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
-    write_svg(existing_system_responses, improved_system_responses, svg_path)
+    write_latency_plot(existing_system_responses, improved_system_responses, svg_path)
     write_markdown(summary, markdown_path)
 
     print(json.dumps(summary, indent=2, ensure_ascii=False))

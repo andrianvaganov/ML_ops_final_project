@@ -52,7 +52,7 @@
 
 ## Метрики в проекте
 
-Сервис отдает `/health` и `/metrics`.
+Сервис отдает `/health` и `/metrics`. HTTP-метрики собирает `prometheus-fastapi-instrumentator`, модельные показатели добавлены как gauges.
 
 Prometheus-конфигурация:
 
